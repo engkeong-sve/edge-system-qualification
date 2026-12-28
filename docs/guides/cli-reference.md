@@ -28,6 +28,8 @@ Global options must precede the command (`esq --verbose run`). Each command also
 | `report` | Generate the Allure* report from existing results |
 | `summary` | Generate the JSON summary from existing results |
 | [`deps`](#deps) | Check the system dependencies |
+| [`install`](#install) | Install an optional backend from a package that you obtained separately |
+| [`uninstall`](#uninstall) | Remove what `esq install` installed |
 
 ## run
 
@@ -131,6 +133,52 @@ Each of the `--cache-only`, `--thirdparty-only`, `--data-only`, `--venvs-only`, 
 | `esq deps --list` | List the available dependencies |
 | `esq deps --check NAME [NAME ...]` | Check specific dependencies |
 | `esq deps --instructions` | Show installation instructions for missing dependencies |
+
+## install
+
+```bash
+esq install itac --package <file.deb> --sha256 <checksum> [--yes] [--verbose]
+```
+
+Installs ITAC (Intel® Real Time & AI Performance Configurator) from its Debian package. ESQ does not include or download ITAC: you obtain the package and its SHA-256 checksum separately from the package provider. Supported hosts: Ubuntu* 26.04 on x86_64, one machine.
+
+| Option | Description |
+|--------|-------------|
+| `--package FILE` | The ITAC Debian package (`.deb`) |
+| `--sha256 CHECKSUM` | The SHA-256 checksum from the package provider. ESQ copies the package to a private folder and installs only that copy, and only when its checksum matches. |
+| `-y`, `--yes` | Agree to the preview without a question, including the reboot at the end |
+| `-v`, `--verbose` | Show the output of apt and the ITAC commands while they run |
+
+ESQ shows a preview and asks one question before it changes anything. Then it asks for the `sudo` password once and runs these steps as root:
+
+1. `apt-get install -y ubuntu-realtime`, when the real-time kernel is not installed. ESQ first checks with `apt-cache policy` that apt offers it. No Ubuntu Pro subscription is used.
+2. `apt-get install -y` of the verified package, which installs ITAC and the packages it depends on.
+3. `itac-install-testbench`, which downloads the pinned RTC-Testbench source.
+4. `intel_rtai_configurator boot apply` with the boot configuration that the package provides. ITAC backs up `/etc/default/grub` and sets the kernel boot parameters.
+5. A check of the ITAC command and service, then one reboot, only when every step passed.
+
+After the reboot, run the same `esq install itac` command again. It checks that the real-time kernel runs, that ITAC reports no pending reboot for the boot parameters, and that the ITAC service is active. If a step fails, run the same command again to retry.
+
+The steps need network access. The first ITAC benchmark downloads more packages (for example Docker* and build tools), so allow for network access and extra time on that run.
+
+ESQ keeps a record of what it installed, and the logs `install.log` and `uninstall.log`, in `~/.local/state/esq/itac` (or `$XDG_STATE_HOME/esq/itac`, or `$ESQ_STATE_DIR/itac` when set). An ITAC installation that ESQ did not make is never changed.
+
+Exit codes: `0` done, `1` error, `2` action required (cancelled, waiting for the reboot, or a check failed).
+
+## uninstall
+
+```bash
+esq uninstall itac [--yes] [--verbose]
+```
+
+Undoes `esq install itac`, using its record. Only what ESQ installed is removed:
+
+1. `intel_rtai_configurator boot rollback` sets the kernel boot parameters back to the ones before `esq install itac`. If they were changed after the installation, ESQ leaves them and names the ITAC backup.
+2. The RTC-Testbench source that `itac-install-testbench` downloaded is deleted.
+3. `apt-get purge` removes ITAC and the packages that its installation added. ITAC restores its OS tuning while it is removed. The ITAC package keeps its configuration, logs, and benchmark results.
+4. `apt-get purge` removes the real-time kernel packages that ESQ installed.
+
+Before each purge, ESQ checks with `apt-get -s purge` that apt removes nothing that ESQ did not install. A real-time kernel cannot be removed while it runs: reboot, select a kernel without `-realtime` in the boot menu (**Advanced options for Ubuntu**), and run `esq uninstall itac` again.
 
 ## Output Locations
 
