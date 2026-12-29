@@ -4,8 +4,9 @@
 """
 ESQ-specific argument parser configuration.
 
-Extends the generic sysagent parser by overriding only the 'run' command
-with ESQ-specific options like --all and --qualification-only flags.
+Extends the generic sysagent parser by overriding the 'run' command
+with ESQ-specific options like --all and --qualification-only flags,
+and by adding the 'install' and 'uninstall' commands for optional backends.
 All other commands (info, list, clean, deps, etc.) inherit from sysagent.
 """
 
@@ -32,6 +33,7 @@ def create_argument_parser() -> argparse.ArgumentParser:
     2. Removes the generic 'run' subparser
     3. Adds ESQ-specific 'run' subparser with custom options
     4. Keeps all other commands (info, list, clean, deps, report, summary) unchanged
+    5. Adds the 'install' and 'uninstall' commands (esq install itac, esq uninstall itac)
 
     Returns:
         argparse.ArgumentParser: Parser with ESQ-specific run command
@@ -253,6 +255,11 @@ For available profiles, use: {cli_name} list
         action="store_true",
         help="Disable masking of data (IP addresses, MAC addresses, serial numbers)",
     )
+
+    # Optional backends that the user installs from a separately obtained package (esq install / esq uninstall)
+    from esq.utils.itac.cli import add_install_parsers
+
+    add_install_parsers(subparsers_action)
 
     # Return the modified parser (all other commands inherited from sysagent)
     return parser
